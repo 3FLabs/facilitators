@@ -39,3 +39,6 @@ jobs:
 
       - name: Verify deterministic guard deployment
         run: forge script script/DeployDepositCapStateGuard.s.sol
+
+      - name: Verify deterministic caps guard deployment
+        run: forge script script/DeployFacilityCapsStateGuard.s.sol
