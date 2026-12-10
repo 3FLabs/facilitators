@@ -14,7 +14,7 @@ Two facilitators exist today, covering the two ends of a fund DEPOSIT order's li
 | Guard | Asserts |
 |---|---|
 | `DepositCapStateGuard` | a Facility intent's deposit cap and total supply |
-| `FacilityCapsStateGuard` | the cap and hard cap of `FacilityAbsoluteCaps` shared deposit-cap pools |
+| `FacilityCapsStateGuard` | the hard cap of `FacilityAbsoluteCaps` shared deposit-cap pools |
 
 ## CommitDeposit (`src/CommitDeposit.sol`)
 
@@ -77,11 +77,23 @@ The script restores the metadata digest used by the already deployed init code, 
 
 ## FacilityCapsStateGuard (`src/checks/FacilityCapsStateGuard.sol`)
 
-`requirePools(caps, checks)` — a stateless, read-only guard that reverts with `StalePool(id, expectedCap, expectedHardCap, actualCap, actualHardCap)` unless every pool in `checks` reads exactly `(expectedCap, expectedHardCap)` from `FacilityAbsoluteCaps.getCap(id)`. An empty `checks` array is a no-op, and a pool that was never set reads `(0, 0)`.
+`requirePools(caps, checks)` — a stateless, read-only guard that reverts with `StaleHardCap(id, expectedHardCap, actualHardCap)` unless every pool in `checks` reads exactly `expectedHardCap` as its hard cap from `FacilityAbsoluteCaps.getCap(id)`. An empty `checks` array is a no-op, and a pool that was never set has a hard cap of zero.
 
-**Usage: this contract must be called as the FIRST transaction of a batch** (e.g. an EIP-7702 batch) executed in the mode where any failing call reverts the whole batch, followed by one `FacilityAbsoluteCaps.setCap(id, cap, hardCap)` per pool. `setCap` overwrites a pool's consumption with `hardCap - cap`, so a deposit landing between the read the batch was built from and its inclusion would have its charge erased. The guard makes the batch revert instead.
+**Usage: this contract must be called as the FIRST transaction of a batch** (e.g. an EIP-7702 batch) executed in the mode where any failing call reverts the whole batch, followed by one `FacilityAbsoluteCaps.adjustCap` per pool:
 
-Known limitation: `getCap` reads `cap = 0` whenever a pool's consumption is at or above its hard cap, so a release that leaves the consumption there is not detected. This errs on the safe side: such a pool has no room for a deposit, and `setCap` can then only erase a release, leaving less room than intended, never more.
+```text
+guard.requirePools(caps, [(id, expectedHardCap), ...])
+caps.adjustCap(id, targetHardCap - expectedHardCap)   // once per pool
+```
+
+A pool is stored as `(consumed, hardCap)`. Deposits and withdrawals move only `consumed`, and `adjustCap` moves only `hardCap`. The guard checks only `hardCap`, which gives the batch two properties:
+
+- **A deposit or withdrawal landing in between does not revert the batch.** It changes `consumed`, which the guard does not read and `adjustCap` keeps, so the charge stays on the re-sized pool.
+- **The batch applies once.** `adjustCap` is relative, so a resent batch would otherwise move the hard cap a second time. The first inclusion moves `hardCap` away from `expectedHardCap`, so a duplicate reverts at the guard.
+
+Because the batch only proceeds when `hardCap == expectedHardCap`, each `adjustCap` lands exactly on `targetHardCap`.
+
+`setCap` is not used to re-size a live pool, with or without this guard: it overwrites `consumed` with `hardCap - cap`, which erases the charge of a deposit landing in between. The guard does not read the consumption, so it cannot make `setCap` safe.
 
 `FacilityAbsoluteCaps` ships in grunt v1.4.0, which this repo does not depend on yet, so the guard declares the single `getCap` view it needs. Like `DepositCapStateGuard`, it is unpermissioned, holds no storage, and takes the caps contract as a call parameter.
 
@@ -90,7 +102,7 @@ Known limitation: `getCap` reads `cap = 0` whenever a pool's consumption is at o
 `script/DeployFacilityCapsStateGuard.s.sol` deploys the guard the same way, through the canonical CREATE2 factory with a salt ground for the `0x3fa77e57` prefix, giving the same address on every chain:
 
 ```text
-FacilityCapsStateGuard: 0x3FA77e576792161Dd33bC85f7438B96A6A8af155
+FacilityCapsStateGuard: 0x3Fa77e57656A780fF7d1335e5eCcb9d89EA94d54
 ```
 
 Not deployed yet. The script pins the metadata digest and full init code hash the salt was ground for, and checks that code exists at this address after deployment.

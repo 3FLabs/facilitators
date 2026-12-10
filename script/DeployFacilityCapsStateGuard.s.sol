@@ -24,10 +24,10 @@ contract DeployFacilityCapsStateGuard is Script {
   /// @notice CREATE2 salt, ground so the guard's address starts with `0x3fa77e57` ("3F ATTEST").
   /// @dev `cast create2 --deployer 0x4e59b44847b379578588920cA78FbF26c0B4956C --starts-with 3fa77e57
   ///      --init-code-hash EXPECTED_INIT_CODE_HASH` with the profile-default compiler settings.
-  bytes32 internal constant SALT = 0xdc81d531595f34cbc5723f6a0d4b1a8364733417080817cbd787e992cbf29b68;
+  bytes32 internal constant SALT = 0xcb70e94ce399481e7a3c15a8aae0c6302a4fd262f70f2b9fa8afd71117df5618;
 
   /// @notice Deterministic deployment address of the guard on every chain.
-  address internal constant EXPECTED_ADDRESS = 0x3FA77e576792161Dd33bC85f7438B96A6A8af155;
+  address internal constant EXPECTED_ADDRESS = 0x3Fa77e57656A780fF7d1335e5eCcb9d89EA94d54;
 
   /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
   /*                         INIT CODE                          */
@@ -36,15 +36,15 @@ contract DeployFacilityCapsStateGuard is Script {
   /// @dev The first `METADATA_DIGEST_OFFSET` bytes of the init code are executable code. The next
   ///      32 bytes are the IPFS digest in Solidity's CBOR metadata, which can vary between build
   ///      contexts; the remaining bytes are the fixed CBOR tail (compiler version and length).
-  uint256 internal constant INIT_CODE_LENGTH = 671;
-  uint256 internal constant METADATA_DIGEST_OFFSET = 628;
+  uint256 internal constant INIT_CODE_LENGTH = 583;
+  uint256 internal constant METADATA_DIGEST_OFFSET = 540;
 
   /// @dev Metadata digest of the init code the salt was ground for.
-  bytes32 internal constant METADATA_DIGEST = 0x5f4bd531d64f05b23261d4f156957400eb5010f42530fc0b8cbc4692d98a8c70;
+  bytes32 internal constant METADATA_DIGEST = 0xced4d1ca1180cd63c69342f631febbedef6a2bd51228814e486144f4c37c5216;
 
   /// @dev Hash of the init code with `METADATA_DIGEST` restored.
   bytes32 internal constant EXPECTED_INIT_CODE_HASH =
-    0x10b9536d5499acb4d31cdc7e6fe0c9eef7beb1ae56e1288c134cb311f9e960f8;
+    0xe2bc4405fdeab8b0db0f201f63851df05365a9d7b3663fbfb8733632a47d1de3;
 
   /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
   /*                           ERRORS                           */
