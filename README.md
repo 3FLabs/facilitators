@@ -11,6 +11,11 @@ Two facilitators exist today, covering the two ends of a fund DEPOSIT order's li
 
 `src/checks/` additionally holds permissionless, read-only guard contracts meant to be called as the first step of a batch transaction to make the rest of the batch revert on stale state; they hold no roles and no storage.
 
+| Guard | Asserts |
+|---|---|
+| `DepositCapStateGuard` | a Facility intent's deposit cap and total supply |
+| `FacilityCapsStateGuard` | the hard cap of `FacilityAbsoluteCaps` shared deposit-cap pools |
+
 ## CommitDeposit (`src/CommitDeposit.sol`)
 
 `run(intentId, pullAmount, commitAmount, minSharesOut)`:
@@ -69,6 +74,38 @@ DepositCapStateGuard: 0x3Fa77E57baC28940621d1aaE1a136058c4064623
 ```
 
 The script restores the metadata digest used by the already deployed init code, verifies its full hash, and checks that code exists at this address after deployment. This keeps the address stable when only compiler metadata changes. Executable-code changes require a new deployment address and updated integrations.
+
+## FacilityCapsStateGuard (`src/checks/FacilityCapsStateGuard.sol`)
+
+`requirePools(caps, checks)` — a stateless, read-only guard that reverts with `StaleHardCap(id, expectedHardCap, actualHardCap)` unless every pool in `checks` reads exactly `expectedHardCap` as its hard cap from `FacilityAbsoluteCaps.getCap(id)`. An empty `checks` array is a no-op, and a pool that was never set has a hard cap of zero.
+
+**Usage: this contract must be called as the FIRST transaction of a batch** (e.g. an EIP-7702 batch) executed in the mode where any failing call reverts the whole batch, followed by one `FacilityAbsoluteCaps.adjustCap` per pool:
+
+```text
+guard.requirePools(caps, [(id, expectedHardCap), ...])
+caps.adjustCap(id, targetHardCap - expectedHardCap)   // once per pool
+```
+
+A pool is stored as `(consumed, hardCap)`. Deposits and withdrawals move only `consumed`, and `adjustCap` moves only `hardCap`. The guard checks only `hardCap`, which gives the batch two properties:
+
+- **A deposit or withdrawal landing in between does not revert the batch.** It changes `consumed`, which the guard does not read and `adjustCap` keeps, so the charge stays on the re-sized pool.
+- **The batch applies once.** `adjustCap` is relative, so a resent batch would otherwise move the hard cap a second time. The first inclusion moves `hardCap` away from `expectedHardCap`, so a duplicate reverts at the guard.
+
+Because the batch only proceeds when `hardCap == expectedHardCap`, each `adjustCap` lands exactly on `targetHardCap`.
+
+`setCap` is not used to re-size a live pool, with or without this guard: it overwrites `consumed` with `hardCap - cap`, which erases the charge of a deposit landing in between. The guard does not read the consumption, so it cannot make `setCap` safe.
+
+`FacilityAbsoluteCaps` ships in grunt v1.4.0, which this repo does not depend on yet, so the guard declares the single `getCap` view it needs. Like `DepositCapStateGuard`, it is unpermissioned, holds no storage, and takes the caps contract as a call parameter.
+
+### Deployment
+
+`script/DeployFacilityCapsStateGuard.s.sol` deploys the guard the same way, through the canonical CREATE2 factory with a salt ground for the `0x3fa77e57` prefix, giving the same address on every chain:
+
+```text
+FacilityCapsStateGuard: 0x3Fa77e57656A780fF7d1335e5eCcb9d89EA94d54
+```
+
+Not deployed yet. The script pins the metadata digest and full init code hash the salt was ground for, and checks that code exists at this address after deployment.
 
 ## Roles & trust assumptions
 
