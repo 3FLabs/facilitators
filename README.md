@@ -105,7 +105,18 @@ Because the batch only proceeds when `hardCap == expectedHardCap`, each `adjustC
 FacilityCapsStateGuard: 0x3Fa77e57656A780fF7d1335e5eCcb9d89EA94d54
 ```
 
-Not deployed yet. The script pins the metadata digest and full init code hash the salt was ground for, and checks that code exists at this address after deployment.
+Deployed on 2026-12-11 on all four chains, with the same runtime code hash (`0x6d6785267a3ae2343cee485ae2553210611a71465c68c998d259fea649c197da`) everywhere:
+
+| Chain | Transaction | Block |
+| --- | --- | --- |
+| Ethereum | `0x923e699244276c29c5bcbcaeb115eca756dc5f02d50fcb4d40785ecc483c9673` | 26607442 |
+| Base | `0x43ba14b1a84fa9b12291da118cbe83b880c36c43a24bfa14cae95025ee9c387e` | 69036917 |
+| Sepolia | `0xaed2ebe338d32d5b7242d9859e1f1e83a781792e44820915b588a4d57bd071de` | 12316059 |
+| Base Sepolia | `0x0df5e77f13d0212614c206d2ed903c50692e578070135c142d617d6f6059e45f` | 70379392 |
+
+The script pins the metadata digest and full init code hash the salt was ground for, and checks that code exists at this address after deployment. It is not idempotent: once the guard exists on a chain, the factory call reverts and the script fails in simulation with `GuardDeploymentFailed()`.
+
+Integrations call the guard through an EIP-7702 batch whose delegate makes bare calls, so a call to an address without code succeeds silently. Check the runtime code hash above before relying on the guard, and never send an `adjustCap` with an empty `checks` array: an empty array passes without reading the caps contract.
 
 ## Roles & trust assumptions
 
